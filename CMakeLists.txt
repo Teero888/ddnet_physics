@@ -17,7 +17,7 @@ set(DDNET_PHYSICS_TARGET ddnet_physics CACHE STRING "Name of the library target"
 set(lib ${DDNET_PHYSICS_TARGET})
 
 if(NOT TARGET ddnet_map_loader)
-  add_subdirectory(libs/ddnet_maploader EXCLUDE_FROM_ALL)
+  add_subdirectory(libs/ddnet_map_loader EXCLUDE_FROM_ALL)
 endif()
 
 # Bit-identical results depend on the compiler doing the float math exactly as
