@@ -124,11 +124,12 @@ static void world_free_entity(world_t *w, int index) {
   w->first_free_entity = index;
 }
 
-/* The traversal pointer is shared by every loop over the entity lists, like
- * CGameWorld::m_pNextTraverseEntity. A loop that runs inside of another one
- * (world_remove_entities_from_player is reached from a dying character)
- * overwrites it, which cuts the outer loop short. That is upstream behavior
- * and part of the physics. */
+/* The loops of the tick over the entity lists, like CGameWorld::CEntityIterator: the next entity is the one
+ * after the entity at hand, read before its tick, and world_remove_entity() moves it on when it is removed
+ * during that tick. The one loop that runs inside of another, world_remove_entities_from_player() (a tee that
+ * leaves its team), has its own and leaves this one alone. (Before DDNet #13163 all loops shared
+ * CGameWorld::m_pNextTraverseEntity, and the tees after one that left its team during the tick lost their
+ * tick.) */
 static int traverse_begin(world_t *w, int type, int index) {
   w->next_traverse_entity.type = type;
   w->next_traverse_entity.index = link_of(w, type, index)->next;
@@ -139,13 +140,14 @@ static int traverse_begin(world_t *w, int type, int index) {
 void world_remove_entities_from_player(world_t *w, int player_id) {
   for (int type = 0; type < DDNET_NUM_ENTTYPES; type++) {
     for (int index = w->first_entity[type]; index != -1;) {
-      traverse_begin(w, type, index);
+      /* (only the entity at hand is removed, so the next one stays) */
+      const int next = link_of(w, type, index)->next;
       /* characters do not have an owner */
       if (type != DDNET_ENTTYPE_CHARACTER && entity_owner_id(entity(w, index)) == player_id) {
         world_remove_entity(w, type, index);
         world_free_entity(w, index);
       }
-      index = w->next_traverse_entity.index;
+      index = next;
     }
   }
 }
@@ -497,7 +499,7 @@ static void player_on_predicted_early_input(world_t *w, int client_id, const inp
   if (player->player_flags & DDNET_PLAYERFLAG_CHATTING)
     return;
 
-  if (player->has_character && !player->paused && !(player->player_flags & DDNET_PLAYERFLAG_SPEC_CAM))
+  if (player->has_character && !player->paused)
     character_on_direct_input(w, &w->characters[client_id], new_input);
 }
 
@@ -509,7 +511,7 @@ static void player_on_predicted_input(world_t *w, int client_id, const input_t *
       (new_input->player_flags & DDNET_PLAYERFLAG_CHATTING))
     return;
 
-  if (player->has_character && !player->paused && !(new_input->player_flags & DDNET_PLAYERFLAG_SPEC_CAM))
+  if (player->has_character && !player->paused)
     character_on_predicted_input(w, &w->characters[client_id], new_input);
 }
 
@@ -616,6 +618,13 @@ ddnet_tuning_t *ddnet_world_tuning_edit(ddnet_world_t *w) { return w->tuning; }
 
 void ddnet_world_tuning_changed(ddnet_world_t *w) { (void)w; }
 
+/* The input of a player as the server has it: bounded on arrival (players[c].input is left as it is). */
+static input_t player_arrived_input(const world_t *w, int client_id) {
+  input_t input = w->players[client_id].input;
+  input_prepare(&input);
+  return input;
+}
+
 /* One iteration of the tick loop in CServer::Run. */
 void ddnet_world_tick(ddnet_world_t *w) {
   /* Before anything of the tick, the hits of the tees wear off by one: the
@@ -637,16 +646,20 @@ void ddnet_world_tick(ddnet_world_t *w) {
   /* The inputs for the upcoming tick are handed to the game twice. First
    * before the tick counter advances: this is when weapons fire. */
   for (int c = 0; c < MAX_CLIENTS; c++) {
-    if (w->players[c].active)
-      player_on_predicted_early_input(w, c, &w->players[c].input);
+    if (w->players[c].active) {
+      const input_t input = player_arrived_input(w, c);
+      player_on_predicted_early_input(w, c, &input);
+    }
   }
 
   w->tick++;
 
   /* apply new input */
   for (int c = 0; c < MAX_CLIENTS; c++) {
-    if (w->players[c].active)
-      player_on_predicted_input(w, c, &w->players[c].input);
+    if (w->players[c].active) {
+      const input_t input = player_arrived_input(w, c);
+      player_on_predicted_input(w, c, &input);
+    }
   }
 
   game_on_tick(w);

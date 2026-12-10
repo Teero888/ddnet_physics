@@ -7,6 +7,7 @@
 
 #include <ddnet_physics/vmath.h>
 
+#include <limits.h>
 #include <math.h>
 #include <stdbool.h>
 
@@ -48,7 +49,14 @@ static inline vec2 vdirection(float angle) { return (vec2){cosf(angle), sinf(ang
 /* mix(a, b, amount) = a + (b - a) * amount */
 static inline vec2 vmix(vec2 a, vec2 b, float amount) { return vadd(a, vscale(vsub(b, a), amount)); }
 
-/* f > 0 ? (int)(f + 0.5f) : (int)(f - 0.5f), written so that it compiles without a branch */
+/* round_truncate: NaN and floats outside the int range convert to INT_MIN (DDNet defines it like that since
+ * 3786466965, a plain cast is undefined there). */
+static inline int round_truncate(float f) {
+  return f >= (float)INT_MIN && f < -(float)INT_MIN ? (int)f : INT_MIN;
+}
+
+/* f > 0 ? round_truncate(f + 0.5f) : round_truncate(f - 0.5f), written so that it compiles without a branch:
+ * the plain cast gives INT_MIN for the same floats on x86, where cvttss2si does that. */
 static inline int round_to_int(float f) { return (int)(f + (f > 0 ? 0.5f : -0.5f)); }
 
 /* std::clamp, std::min and std::max with their exact comparison order, which

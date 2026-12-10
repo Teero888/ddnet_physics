@@ -351,6 +351,12 @@ int main(int argc, char **argv) {
         PLAYER_JOIN(&world, i);
     }
     world.tele_out = steps[(size_t)tick * num_players].tele_out;
+    /* sv_pauseable changes before everything else of the tick, like in the oracle */
+    for (int i = 0; i < num_players; i++) {
+      const oracle_step_t *step = &steps[(size_t)tick * num_players + i];
+      if (step->action == ORACLE_ACTION_SET_PAUSEABLE)
+        world.config.sv_pauseable = step->arg;
+    }
     for (int i = 0; i < num_players; i++) {
       const oracle_step_t *step = &steps[(size_t)tick * num_players + i];
       if (step->action == ORACLE_ACTION_KILL) {

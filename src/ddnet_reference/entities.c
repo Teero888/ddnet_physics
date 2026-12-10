@@ -219,7 +219,7 @@ static void projectile_tick(world_t *w, int index) {
       ent->marked_for_destroy = true;
       return;
     } else {
-      if (!proj->freeze) {
+      if (!proj->freeze || game_layer_clipped(w, cur_pos)) {
         ent->marked_for_destroy = true;
         return;
       }

@@ -78,9 +78,7 @@ typedef struct ddnet_character_core_t {
   ddnet_input_t input;
   /* The aim of the input of the last tick of the core (0, 0 before the
    * first), which the angle follows from (it is not stored, see
-   * ddnet_character_angle()). It is not always the one of the input: DDNet
-   * takes the input of the tees that come after one that dies during its
-   * tick, but skips their tick. */
+   * ddnet_character_angle()). */
   int aim_x, aim_y;
 
   int triggered_events;
@@ -214,7 +212,9 @@ typedef struct ddnet_player_t {
   bool is_solo;
   bool tee_started;
 
-  /* The input that is applied on the next ddnet_world_tick(). */
+  /* The input that is applied on the next ddnet_world_tick(). The tick uses it bounded the way DDNet bounds
+   * an input that arrives (this field itself is left as it is): the aim to +-2^20, and a wanted weapon below
+   * 0 or above DDNET_NUM_WEAPONS is taken as 0. */
   ddnet_input_t input;
 
   /* The tee of this player is world->characters[client id]. */
@@ -731,9 +731,6 @@ typedef struct ddnet_world_t {
   ddnet_particle_fn particle;
   ddnet_damage_indicator_fn damage_indicator;
   ddnet_sound_fn sound;
-
-  /* (during the loop of the tick over CCharacter::PreTick with sv_no_weak_hook) */
-  bool pre_ticking_characters;
 } ddnet_world_t;
 
 /* The target of a dragger in a team and its beam on a player, -1 for none. */

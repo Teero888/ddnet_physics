@@ -334,7 +334,7 @@ static void projectile_tick(world_t *w, int index) {
       entity_mark_for_destroy(w, ent);
       return;
     } else {
-      if (!proj->freeze) {
+      if (!proj->freeze || game_layer_clipped(w, cur_pos)) {
         entity_mark_for_destroy(w, ent);
         return;
       }
@@ -632,7 +632,7 @@ static int projectile_map_event(world_t *w, entity_t *ent, int age, bool *uses_c
         proj->direction.y = 0;
       ent->pos = vadd(ent->pos, proj->direction);
       what = MAP_EVENT_CHANGED;
-    } else if (proj->type == WEAPON_GUN || !proj->freeze) {
+    } else if (proj->type == WEAPON_GUN || !proj->freeze || game_layer_clipped(w, cur_pos)) {
       /* it is destroyed */
       return MAP_EVENT_OTHER;
     }

@@ -826,7 +826,7 @@ void collision_move_box(const collision_t *col, vec2 *inout_pos, vec2 *inout_vel
   vec2 vel = *inout_vel;
 
   float distance = vlength(vel);
-  int max = (int)distance;
+  int max = round_truncate(distance);
 
   if (distance > 0.00001f) {
     float fraction = 1.0f / (float)(max + 1);
@@ -973,9 +973,18 @@ bool collision_tile_exists(const collision_t *col, int index) {
   return tile_exists_next(col, index);
 }
 
+/* TileIndexFromCoord of CCollision::GetMapIndex */
+static int tile_index_from_coord(float coord, int size) {
+  if (!(coord > 0.0f))
+    return 0;
+  /* std::min((double)coord / 32.0, (double)(size - 1)) */
+  const double index = (double)coord / 32.0, last = (double)(size - 1);
+  return (int)(last < index ? last : index);
+}
+
 int collision_get_map_index(const collision_t *col, vec2 pos) {
-  int nx = clampi((int)pos.x / 32, 0, col->width - 1);
-  int ny = clampi((int)pos.y / 32, 0, col->height - 1);
+  int nx = tile_index_from_coord(pos.x, col->width);
+  int ny = tile_index_from_coord(pos.y, col->height);
   int index = ny * col->width + nx;
 
   if (collision_tile_exists(col, index))

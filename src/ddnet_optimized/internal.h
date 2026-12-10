@@ -108,6 +108,22 @@ enum {
   INPUT_STATE_MASK = 0x3f,
 };
 
+/* CGameContext::OnClientPrepareInput: what DDNet does to an input that arrives, before anything uses it (the
+ * aim is bounded, a wanted weapon out of range is none). character_on_direct_input() and the character
+ * constructor do it to the input they copy, which is all the tick takes of it besides the flags and the fire
+ * counter (players[i].input is left as it is). */
+static inline void input_prepare(input_t *input) {
+  enum { MAX_TARGET = 1 << 20 };
+  /* (only what is out of range is written) */
+  if ((unsigned)input->target_x + MAX_TARGET > 2u * MAX_TARGET)
+    input->target_x = clampi(input->target_x, -MAX_TARGET, MAX_TARGET);
+  if ((unsigned)input->target_y + MAX_TARGET > 2u * MAX_TARGET)
+    input->target_y = clampi(input->target_y, -MAX_TARGET, MAX_TARGET);
+  /* (below 0 or above NUM_WEAPONS) */
+  if ((unsigned)input->wanted_weapon > NUM_WEAPONS)
+    input->wanted_weapon = 0;
+}
+
 /* CCharacterCore::PhysicalSize(), also the proximity radius of a character. */
 #define PHYSICAL_SIZE 28.0f
 #define PHYSICAL_SIZE_VEC2 ((vec2){28.0f, 28.0f})

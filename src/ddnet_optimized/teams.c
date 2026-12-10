@@ -399,13 +399,20 @@ void teams_on_character_spawn(world_t *w, int client_id) {
   int team = teams_team(w, client_id);
   const int row = teams_team_row(w, client_id);
 
-  if (!teams_is_valid_team_number(team) || !teams_team_locked(w, team)) {
+  /* A tee that spawns in a team that is unlocked stays there until the team started (team 0 mode, in which
+   * it stays anyway, is left out). */
+  if (!teams_is_valid_team_number(team) || team == TEAM_FLOCK || w->config.sv_team == DDNET_SV_TEAM_FORCED_SOLO ||
+      (!teams_team_locked(w, team) && w->teams[row].state > DDNET_TEAMSTATE_OPEN)) {
     if (w->config.sv_team != DDNET_SV_TEAM_FORCED_SOLO)
       teams_set_force_character_team(w, client_id, TEAM_FLOCK);
     else
       teams_set_force_character_team(w, client_id, client_id); /* initialize team */
     teams_check_team_finished(w, team, row);
   }
+
+  /* /spec is undone on spawn when spectating is not allowed (practice mode, in which it stays, is left out) */
+  if (!w->config.sv_pauseable && w->players[client_id].paused == DDNET_PAUSE_SPEC)
+    player_pause(w, client_id, DDNET_PAUSE_PAUSED, true);
 }
 
 /* CGameTeams::OnCharacterDeath */
@@ -428,7 +435,7 @@ void teams_on_character_death(world_t *w, int client_id, int weapon) {
 
       if (!config->sv_pauseable) {
         for (int client_id1 = 0; client_id1 < w->num_clients; client_id1++) {
-          if (teams_team(w, client_id1) == team) {
+          if (client_id1 != client_id && teams_team(w, client_id1) == team) {
             if (w->players[client_id1].active && w->players[client_id1].paused == DDNET_PAUSE_SPEC)
               player_pause(w, client_id1, DDNET_PAUSE_PAUSED, true);
           }
@@ -440,6 +447,11 @@ void teams_on_character_death(world_t *w, int client_id, int weapon) {
         if (teams_team_size(w, team) > config->sv_max_team_size) {
           teams_set_team_lock(w, team, false);
           teams_kill_team(w, team, weapon == WEAPON_SELF ? client_id : -1, client_id);
+          /* and whoever is still in it goes to team 0 */
+          for (int member_id = 0; member_id < w->num_clients; member_id++) {
+            if (teams_team(w, member_id) == team && w->players[member_id].active)
+              teams_set_force_character_team(w, member_id, TEAM_FLOCK);
+          }
           return;
         }
 

@@ -542,7 +542,7 @@ DDNET_HOT static void character_fire_weapon_switched(world_t *w, character_t *ch
     /* Timer stuff to avoid shrieking orchestra caused by unfreeze-plasma (DDNet counts its timer down in
      * CCharacter::HandleWeapons, after which this comes on the same tick, or before it on the next one: the
      * sound comes again on the tick 50 after it at the earliest, moved on by the ticks the tee misses: see
-     * character_pause() and world_remove_entities_from_player()) */
+     * character_pause()) */
     if (server_tick(w) >= chr->pain_sound_tick && !(prev_fire & 1)) {
       chr->pain_sound_tick = server_tick(w) + 1 * SERVER_TICK_SPEED;
       EMIT_SOUND(w, chr->pos, DDNET_SOUND_PLAYER_PAIN_LONG, character_id(chr));
@@ -604,7 +604,15 @@ DDNET_HOT static void character_handle_weapons(world_t *w, character_t *chr) {
 DDNET_HOT void character_on_direct_input(world_t *w, character_t *chr, const input_t *new_input) {
   const input_t prev_input = chr->core.input;
   chr->core.input = *new_input;
+  input_prepare(&chr->core.input);
   chr->num_inputs++;
+
+  /* reset target due to spectator mode input not being in aim space (m_LatestPrevInput and m_Input, whose
+   * aim each keeps, have the same one) */
+  if (new_input->player_flags & DDNET_PLAYERFLAG_SPEC_CAM) {
+    chr->core.input.target_x = prev_input.target_x;
+    chr->core.input.target_y = prev_input.target_y;
+  }
 
   /* it is not allowed to aim in the center */
   if (chr->core.input.target_x == 0 && chr->core.input.target_y == 0)
@@ -711,9 +719,13 @@ DDNET_HOT static void character_handle_skippable_tiles(world_t *w, character_t *
 
           diff_angle = speeder_angle - tee_angle;
           speed_left = max_speed / 5.0f - cosf(diff_angle) * tee_speed;
-          if (absolutei((int)speed_left) > force && speed_left > 0.0000001f)
+          /* A tee at rest takes its angle from atan(0/0), leaving speed_left NaN, which converts to INT_MIN.
+           * That has no absolute value, so it does not exceed. */
+          const int speed_left_int = round_truncate(speed_left);
+          const bool exceeds = speed_left_int != INT_MIN && absolutei(speed_left_int) > force;
+          if (exceeds && speed_left > 0.0000001f)
             temp_vel = vadd(temp_vel, vscale(direction, force));
-          else if (absolutei((int)speed_left) > force)
+          else if (exceeds)
             temp_vel = vadd(temp_vel, vscale(direction, -force));
           else
             temp_vel = vadd(temp_vel, vscale(direction, speed_left));
@@ -1436,7 +1448,9 @@ DDNET_HOT static void character_ddrace_post_core_tick(world_t *w, character_t *c
     goto tiles_done;
   }
 
-  /* collision_get_map_index(col, chr->pos), with what is known about that tile */
+  /* collision_get_map_index(col, chr->pos), with what is known about that tile (not for a tee at 2^31 or
+   * further, which GetMapIndex puts on the last tile: it left the game layer and dies before the index is
+   * used) */
   int current_index = (chr->here_flags & DDNET_TILEFLAG_EXISTS) ? chr->here_tile : -1;
   character_handle_skippable_tiles(w, chr, current_index);
   if (!chr->alive)
@@ -1885,6 +1899,7 @@ void character_spawn(world_t *w, int client_id, vec2 pos) {
   /* constructor: the character starts with the last input of the player (all its inputs, see
    * character_on_direct_input()) */
   chr->core.input = player->input;
+  input_prepare(&chr->core.input);
   /* never initialize both to zero */
   chr->core.input.target_x = 0;
   chr->core.input.target_y = -1;

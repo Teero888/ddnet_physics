@@ -2431,9 +2431,20 @@ DDNET_HOT bool collision_tile_exists(const collision_t *col, int index) {
   return col->tile_flags[index] & DDNET_TILEFLAG_EXISTS;
 }
 
+/* TileIndexFromCoord of CCollision::GetMapIndex: 0 for a coordinate that is not above 0, else
+ * (int)min(coord / 32.0, size - 1). Below 2^31 that is the cut coordinate shifted, at most the last tile; at
+ * and above it (where a cut to int would not do), the last tile. */
+static inline int tile_index_from_coord(float coord, int size) {
+  if (!(coord > 0.0f))
+    return 0;
+  if (coord >= 2147483648.0f)
+    return size - 1;
+  return mini((int)coord >> 5, size - 1);
+}
+
 int collision_get_map_index(const collision_t *col, vec2 pos) {
-  int nx = clampi((int)pos.x >> 5, 0, col->width - 1);
-  int ny = clampi((int)pos.y >> 5, 0, col->height - 1);
+  int nx = tile_index_from_coord(pos.x, col->width);
+  int ny = tile_index_from_coord(pos.y, col->height);
   int index = ny * col->width + nx;
 
   if (collision_tile_exists(col, index))

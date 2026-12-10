@@ -200,12 +200,16 @@ struct COracle
 		{
 			// Doors never tick or move; ddnet_physics bakes them into the collision
 			// instead of keeping them as entities, so they are left out here.
+			// (The lists are read directly: DDNet replaced FindFirst() and
+			// TypeNext() with CGameWorld::CEntityIterator in #13163, and the
+			// members work with both.)
+			CEntity *pFirst = pGame->m_World.m_apFirstEntityTypes[Type];
 			int Count = 0;
-			for(CEntity *pEnt = pGame->m_World.FindFirst(Type); pEnt; pEnt = pEnt->TypeNext())
+			for(CEntity *pEnt = pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
 				if(!dynamic_cast<CDoor *>(pEnt))
 					Count++;
 			Put(Count);
-			for(CEntity *pEnt = pGame->m_World.FindFirst(Type); pEnt; pEnt = pEnt->TypeNext())
+			for(CEntity *pEnt = pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
 			{
 				if(dynamic_cast<CDoor *>(pEnt))
 					continue;
@@ -246,6 +250,14 @@ void CServer::OraclePreTick()
 	g_Config.m_DbgDummies = gs_Oracle.m_NumPlayers;
 	UpdateDebugDummies(false);
 
+	// sv_pauseable changes come first, so that every action and /spec command of the tick sees the new
+	// value (the harness issues the /spec commands of all players after all actions).
+	for(int i = 0; i < gs_Oracle.m_NumPlayers; i++)
+	{
+		if(gs_Oracle.Step(i).action == ORACLE_ACTION_SET_PAUSEABLE)
+			g_Config.m_SvPauseable = gs_Oracle.Step(i).arg;
+	}
+
 	for(int i = 0; i < gs_Oracle.m_NumPlayers; i++)
 	{
 		const oracle_step_t &Step = gs_Oracle.Step(i);
@@ -283,6 +295,9 @@ void CServer::OraclePreTick()
 		CClient &Client = m_aClients[i];
 		Client.m_aInputs[0].m_GameTick = Tick() + 1;
 		mem_copy(Client.m_aInputs[0].m_aData, Step.input, sizeof(Step.input));
+		// What CServer::ProcessClientPacket does to an input that arrives (DDNet
+		// bounds the aim and the wanted weapon there).
+		GameServer()->OnClientPrepareInput(i, Client.m_aInputs[0].m_aData);
 		Client.m_LatestInput = Client.m_aInputs[0];
 		Client.m_CurrentInput = 0;
 	}

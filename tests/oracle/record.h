@@ -22,6 +22,7 @@ enum {
   ORACLE_ACTION_TELEPORT,  /* arg = tile x | tile y << 16: move the tee to the center of that tile */
   ORACLE_ACTION_SET_TEAM,  /* arg = ddrace team */
   ORACLE_ACTION_LOCK_TEAM, /* arg = 1 to lock, 0 to unlock the team the player is in */
+  ORACLE_ACTION_SET_PAUSEABLE, /* arg = sv_pauseable from now on (for everybody, before any /spec of the tick) */
 };
 
 typedef struct oracle_step_t {

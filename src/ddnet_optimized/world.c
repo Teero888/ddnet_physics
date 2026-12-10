@@ -227,11 +227,12 @@ void world_free_entity(world_t *w, int index) {
   w->first_free_entity = index;
 }
 
-/* The traversal pointer is shared by every loop over the entity lists, like
- * CGameWorld::m_pNextTraverseEntity. A loop that runs inside of another one
- * (world_remove_entities_from_player is reached from a dying character)
- * overwrites it, which cuts the outer loop short. That is upstream behavior
- * and part of the physics. */
+/* The loops of the tick over the entity lists, like CGameWorld::CEntityIterator: the next entity is the one
+ * after the entity at hand, read before its tick, and world_remove_entity() moves it on when it is removed
+ * during that tick. The one loop that runs inside of another, world_remove_entities_from_player() (a tee that
+ * leaves its team), has its own and leaves this one alone. (Before DDNet #13163 all loops shared
+ * CGameWorld::m_pNextTraverseEntity, and the tees after one that left its team during the tick lost their
+ * tick.) */
 static int traverse_begin(world_t *w, int type, int index) {
   w->next_traverse_entity.type = type;
   w->next_traverse_entity.index = link_of(w, type, index)->next;
@@ -240,22 +241,16 @@ static int traverse_begin(world_t *w, int type, int index) {
 
 /* CGameWorld::RemoveEntitiesFromPlayers */
 void world_remove_entities_from_player(world_t *w, int player_id) {
-  /* The tees that the loop over the ticks of the tees had still to come to lose their tick, on which DDNet
-   * counts down the timer of their pain sound (see character_fire_weapon_switched()). Only that loop leaves
-   * a tee here: every loop ends at -1, and of the other loops over the tees, the one over the deferred ticks
-   * kills nobody, and the tees the one over CCharacter::PreTick does not come to still tick after it. */
-  if (w->next_traverse_entity.type == DDNET_ENTTYPE_CHARACTER && !w->pre_ticking_characters)
-    for (int index = w->next_traverse_entity.index; index != -1; index = w->characters[index].link.next)
-      w->characters[index].pain_sound_tick++;
   for (int type = 0; type < DDNET_NUM_ENTTYPES; type++) {
     for (int index = w->first_entity[type]; index != -1;) {
-      traverse_begin(w, type, index);
+      /* (only the entity at hand is removed, so the next one stays) */
+      const int next = link_of(w, type, index)->next;
       /* characters do not have an owner */
       if (type != DDNET_ENTTYPE_CHARACTER && entity_owner_id(entity(w, index)) == player_id) {
         world_remove_entity(w, type, index);
         world_free_entity(w, index);
       }
-      index = w->next_traverse_entity.index;
+      index = next;
     }
   }
 }
@@ -592,8 +587,8 @@ DDNET_NOINLINE static void lasers_tick(world_t *w) {
     const int next = entity_peek(w, index)->link.next;
     traverse_begin(w, DDNET_ENTTYPE_LASER, index);
     entity_tick(w, index);
-    /* A loop inside of the tick took over the traversal (see
-     * traverse_begin), DDNet goes on from wherever that one ended. */
+    /* The tick removed the laser after it (see traverse_begin), DDNet goes on from the one that came
+     * after that. */
     if (w->next_traverse_entity.type != DDNET_ENTTYPE_LASER || w->next_traverse_entity.index != next) {
       lasers_tick_from(w, w->next_traverse_entity.index);
       return;
@@ -710,14 +705,12 @@ DDNET_HOT static void world_tick_entities(world_t *w) {
   tee_snapshot_t snapshot;
   if (w->config.sv_no_weak_hook) {
     snapshot_take(w, &snapshot);
-    w->pre_ticking_characters = true;
     for (int index = w->first_entity[DDNET_ENTTYPE_CHARACTER]; index != -1;) {
       traverse_begin(w, DDNET_ENTTYPE_CHARACTER, index);
       character_pre_tick(w, &w->characters[index]);
       snapshot_moved(w, index);
       index = w->next_traverse_entity.index;
     }
-    w->pre_ticking_characters = false;
     w->tee_snapshot = NULL;
   }
   snapshot_take(w, &snapshot);
@@ -989,7 +982,7 @@ DDNET_HOT static void player_on_predicted_early_input(world_t *w, int client_id,
   if (player->player_flags & DDNET_PLAYERFLAG_CHATTING)
     return;
 
-  if (player->has_character && !player->paused && !(player->player_flags & DDNET_PLAYERFLAG_SPEC_CAM))
+  if (player->has_character && !player->paused)
     character_on_direct_input(w, &w->characters[client_id], new_input);
 }
 
@@ -1495,12 +1488,6 @@ static inline bool world_tick_lone(world_t *w) {
     w->next_traverse_entity.index = -1;
     if (!character_tick_plain_fresh(w, chr)) {
       character_tick_any(w, chr);
-      /* (a loop inside of its tick may have left the traversal somewhere else) */
-      for (int index = w->next_traverse_entity.index; index != -1;) {
-        traverse_begin(w, DDNET_ENTTYPE_CHARACTER, index);
-        character_tick(w, &w->characters[index]);
-        index = w->next_traverse_entity.index;
-      }
       alone = w->first_entity[DDNET_ENTTYPE_CHARACTER] == c && chr->link.next == -1;
     }
   } else {

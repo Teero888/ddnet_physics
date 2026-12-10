@@ -31,9 +31,9 @@ shift $((OPTIND - 1))
 configs='--kills
 --kills --teams
 --kills --teams --spec
---kills --teams --spec -- sv_pauseable 1
+--kills --teams --spec --pauseable-flips -- sv_pauseable 1
 --kills --spec -- sv_pauseable 1 sv_pause_frequency 0 sv_no_weak_hook 1
---kills --spec -- sv_team 3 sv_pauseable 1
+--kills --teams --spec -- sv_team 3 sv_pauseable 1
 --kills -- sv_solo_server 1
 --kills --teams -- sv_no_weak_hook 1
 --kills --teams -- sv_team 2 sv_rejoin_team_0 0 sv_max_team_size 2

@@ -551,8 +551,17 @@ static void character_handle_weapons(world_t *w, character_t *chr) {
 /* CCharacter::OnPredictedInput */
 void character_on_predicted_input(world_t *w, character_t *chr, const input_t *new_input) {
   (void)w;
+  const int prev_target_x = chr->input.target_x;
+  const int prev_target_y = chr->input.target_y;
+
   /* copy new input */
   chr->input = *new_input;
+
+  /* reset target due to spectator mode input not being in aim space */
+  if (new_input->player_flags & DDNET_PLAYERFLAG_SPEC_CAM) {
+    chr->input.target_x = prev_target_x;
+    chr->input.target_y = prev_target_y;
+  }
 
   /* it is not allowed to aim in the center */
   if (chr->input.target_x == 0 && chr->input.target_y == 0)
@@ -566,6 +575,12 @@ void character_on_direct_input(world_t *w, character_t *chr, const input_t *new_
   chr->latest_prev_input = chr->latest_input;
   chr->latest_input = *new_input;
   chr->num_inputs++;
+
+  /* reset target due to spectator mode input not being in aim space */
+  if (new_input->player_flags & DDNET_PLAYERFLAG_SPEC_CAM) {
+    chr->latest_input.target_x = chr->latest_prev_input.target_x;
+    chr->latest_input.target_y = chr->latest_prev_input.target_y;
+  }
 
   /* it is not allowed to aim in the center */
   if (chr->latest_input.target_x == 0 && chr->latest_input.target_y == 0)
@@ -666,9 +681,13 @@ static void character_handle_skippable_tiles(world_t *w, character_t *chr, int i
 
           diff_angle = speeder_angle - tee_angle;
           speed_left = max_speed / 5.0f - cosf(diff_angle) * tee_speed;
-          if (absolutei((int)speed_left) > force && speed_left > 0.0000001f)
+          /* A tee at rest takes its angle from atan(0/0), leaving speed_left NaN, which converts to INT_MIN.
+           * That has no absolute value, so it does not exceed. */
+          const int speed_left_int = round_truncate(speed_left);
+          const bool exceeds = speed_left_int != INT_MIN && absolutei(speed_left_int) > force;
+          if (exceeds && speed_left > 0.0000001f)
             temp_vel = vadd(temp_vel, vscale(direction, force));
-          else if (absolutei((int)speed_left) > force)
+          else if (exceeds)
             temp_vel = vadd(temp_vel, vscale(direction, -force));
           else
             temp_vel = vadd(temp_vel, vscale(direction, speed_left));
@@ -1327,6 +1346,7 @@ void character_spawn(world_t *w, int client_id, vec2 pos) {
 
   /* constructor: the character starts with the last input of the player */
   chr->input = player->input;
+  input_prepare(&chr->input);
   /* never initialize both to zero */
   chr->input.target_x = 0;
   chr->input.target_y = -1;

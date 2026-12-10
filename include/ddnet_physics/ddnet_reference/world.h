@@ -172,7 +172,9 @@ typedef struct ddnet_character_t {
 typedef struct ddnet_player_t {
   bool active; /* slot is in use, see ddnet_player_join() */
 
-  /* The input that is applied on the next ddnet_world_tick(). */
+  /* The input that is applied on the next ddnet_world_tick(). The tick uses it bounded the way DDNet bounds
+   * an input that arrives (this field itself is left as it is): the aim to +-2^20, and a wanted weapon below
+   * 0 or above DDNET_NUM_WEAPONS is taken as 0. */
   ddnet_input_t input;
 
   /* The tee of this player is world->characters[client id]. */
