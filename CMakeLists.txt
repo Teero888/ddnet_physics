@@ -1,5 +1,8 @@
-cmake_minimum_required(VERSION 3.15)
-project(ddnet_physics C)
+cmake_minimum_required(VERSION 3.21)
+project(ddnet_physics
+  VERSION 0.1.0
+  LANGUAGES C)
+include(GNUInstallDirs)
 
 option(DDNET_PHYSICS_BUILD_TESTS "Build the tests and the oracle comparison tool" ON)
 option(DDNET_PHYSICS_BUILD_EXAMPLES "Build the examples" ON)
@@ -203,4 +206,71 @@ endif()
 
 if(DDNET_PHYSICS_BUILD_EXAMPLES AND lib STREQUAL "ddnet_physics")
   add_subdirectory(examples)
+endif()
+
+###################################################
+# install
+###################################################
+
+install(TARGETS ${lib}_options EXPORT ddnet_physicsTargets)
+install(TARGETS ddnet_map_loader
+  EXPORT   ddnet_physicsTargets
+  LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  ARCHIVE  DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  RUNTIME  DESTINATION ${CMAKE_INSTALL_BINDIR}
+  INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+install(TARGETS ddnet_physics
+  EXPORT   ddnet_physicsTargets
+  LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  ARCHIVE  DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  RUNTIME  DESTINATION ${CMAKE_INSTALL_BINDIR}
+  INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+install(DIRECTORY include/ddnet_physics
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+  FILES_MATCHING PATTERN "*.h")
+
+###################################################
+# export / package config
+###################################################
+
+set(DDNET_PHYSICS_CMAKE_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/ddnet_physics)
+
+install(EXPORT ddnet_physicsTargets
+  FILE        ddnet_physicsTargets.cmake
+  NAMESPACE   ddnet_physics::
+  DESTINATION ${DDNET_PHYSICS_CMAKE_DIR}
+)
+
+include(CMakePackageConfigHelpers)
+
+configure_package_config_file(
+  ${CMAKE_CURRENT_SOURCE_DIR}/cmake/ddnet_physicsConfig.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/ddnet_physicsConfig.cmake
+  INSTALL_DESTINATION ${DDNET_PHYSICS_CMAKE_DIR}
+)
+
+write_basic_package_version_file(
+  ${CMAKE_CURRENT_BINARY_DIR}/ddnet_physicsConfigVersion.cmake
+  VERSION       ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+  ${CMAKE_CURRENT_BINARY_DIR}/ddnet_physicsConfig.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/ddnet_physicsConfigVersion.cmake
+  DESTINATION ${DDNET_PHYSICS_CMAKE_DIR}
+)
+
+###################################################
+# uninstall
+###################################################
+
+if(PROJECT_IS_TOP_LEVEL)
+  configure_file(cmake/cmake_uninstall.cmake.in cmake_uninstall.cmake IMMEDIATE @ONLY)
+
+  add_custom_target(uninstall
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake")
 endif()
