@@ -212,6 +212,11 @@ endif()
 # install
 ###################################################
 
+# (a parent that adds this directory again for unique_physics exports it once)
+if(NOT lib STREQUAL "ddnet_physics")
+  return()
+endif()
+
 install(TARGETS ${lib}_options EXPORT ddnet_physicsTargets)
 install(TARGETS ddnet_map_loader
   EXPORT   ddnet_physicsTargets
